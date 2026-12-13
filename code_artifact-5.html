@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>黑面琵鷺圈圈看</title>
+  <style>
+    /* =====================================================================
+       極簡純遊戲介面：溫暖濕地柔和背景、零注音、零文字標籤干擾
+       ===================================================================== */
+    :root {
+      --bg-page: #F4F8F4;
+      --bg-card: #FFFFFF;
+      --border-ink: #2E3A32;
+      --accent-blue: #0284C7;
+      --accent-green: #16A34A;
+      --accent-green-soft: #DCFCE7;
+      --accent-amber: #F59E0B;
+      --accent-easy: #15803D;
+      --accent-hard: #B45309;
+      --text-main: #1C2620;
+      --skeleton-base: #E2ECE4;
+      --skeleton-shine: #F1F7F2;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .game-shell {
+      width: 100%;
+      max-width: 980px;
+      background: var(--bg-card);
+      border: 4px solid var(--border-ink);
+      border-radius: 28px;
+      padding: 18px 20px 22px;
+      box-shadow: 0 8px 0 rgba(46, 58, 50, 0.14);
+    }
+
+    /* =====================================================================
+       頂部控制列（僅含標題、難度切換、題號進度、清除筆跡、聲音開關）
+       ===================================================================== */
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .game-title {
+      margin: 0;
+      font-size: clamp(1.35rem, 2.6vw, 1.85rem);
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .bar-cluster {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      background: #F4F8F4;
+      border: 3px solid var(--border-ink);
+      border-radius: 16px;
+      padding: 8px 13px;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text-main);
+      cursor: pointer;
+      box-shadow: 0 4px 0 var(--border-ink);
+      transition: transform 0.1s ease, background-color 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 0 0 var(--border-ink);
+    }
+
+    .btn.mode-btn.active-easy {
+      background: var(--accent-easy);
+      color: #FFFFFF;
+    }
+
+    .btn.mode-btn.active-hard {
+      background: var(--accent-hard);
+      color: #FFFFFF;
+    }
+
+    .btn.primary {
+      background: var(--accent-green);
+      color: #FFFFFF;
+      font-size: 1.2rem;
+      padding: 12px 24px;
+    }
+
+    .btn.challenge {
+      background: var(--accent-amber);
+      color: #FFFFFF;
+      font-size: 1.2rem;
+      padding: 12px 24px;
+    }
+
+    .progress-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #ECF3ED;
+      border: 3px solid var(--border-ink);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 1.02rem;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .progress-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #CBD5E1;
+      border: 2px solid var(--border-ink);
+      transition: transform 0.25s ease, background-color 0.25s ease;
+    }
+
+    .dot.done {
+      background: var(--accent-green);
+    }
+
+    .dot.current {
+      background: var(--accent-amber);
+      transform: scale(1.2);
+    }
+
+    /* =====================================================================
+       真實照片網格與全尺寸透明手繪畫布
+       ===================================================================== */
+    .stage-wrapper {
+      position: relative;
+      background: #E8F1E9;
+      border: 4px solid var(--border-ink);
+      border-radius: 24px;
+      padding: 18px;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .photo-grid {
+      display: grid;
+      gap: 18px;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* 簡單題：2 個選項並排 */
+    .photo-grid.grid-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    /* 困難題：3 個選項並排 */
+    .photo-grid.grid-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    @media (max-width: 680px) {
+      .photo-grid.grid-2,
+      .photo-grid.grid-3 {
+        grid-template-columns: 1fr;
+      }
+      .photo-card {
+        max-height: 220px;
+      }
+    }
+
+    /* 照片卡片與骨架屏（無任何鳥類文字名稱） */
+    .photo-card {
+      position: relative;
+      border: 4px solid var(--border-ink);
+      border-radius: 20px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-shine) 50%, var(--skeleton-base) 75%);
+      background-size: 200% 100%;
+      animation: skeletonPulse 1.4s ease-in-out infinite;
+      box-shadow: 0 5px 0 rgba(59, 50, 44, 0.18);
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease;
+    }
+
+    .photo-card.loaded {
+      animation: none;
+      background: #DCE8DE;
+    }
+
+    @keyframes skeletonPulse {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .photo-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 25%;
+      display: block;
+      opacity: 0;
+      transition: opacity 0.28s ease;
+      pointer-events: none;
+    }
+
+    .photo-card.loaded img {
+      opacity: 1;
+    }
+
+    /* 答對綠色邊框與彈跳 */
+    .photo-card.correct {
+      border-color: var(--accent-green);
+      box-shadow: 0 6px 0 var(--accent-green);
+      animation: bounceCorrect 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes bounceCorrect {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.045); }
+      100% { transform: scale(1); }
+    }
+
+    /* 答錯溫和晃動 */
+    .photo-card.wrong-shake {
+      animation: gentleShake 0.42s ease;
+      border-color: var(--accent-amber);
+    }
+
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      45% { transform: translateX(8px); }
+      70% { transform: translateX(-5px); }
+    }
+
+    /* 答對綠色大圓圈與白色勾勾印章 */
+    .correct-stamp {
+      position: absolute;
+      inset: 0;
+      background: rgba(22, 163, 74, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .stamp-circle {
+      width: 84%;
+      height: 84%;
+      overflow: visible;
+    }
+
+    .stamp-circle path {
+      fill: none;
+      stroke: #16A34A;
+      stroke-width: 14;
+      stroke-linecap: round;
+      stroke-dasharray: 820;
+      stroke-dashoffset: 820;
+      animation: strokeRing 0.4s ease-out forwards;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+    }
+
+    @keyframes strokeRing {
+      to { stroke-dashoffset: 0; }
+    }
+
+    .stamp-check {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: #16A34A;
+      border: 4px solid #FFFFFF;
+      color: #FFFFFF;
+      font-size: 1.75rem;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+      animation: popCheck 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes popCheck {
+      0% { transform: scale(0.2); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* 全尺寸透明手繪畫布 */
+    #drawCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 12;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* =====================================================================
+       過關慶祝畫面
+       ===================================================================== */
+    .finish-overlay {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 36px 20px;
+      background: var(--accent-green-soft);
+      border: 4px solid var(--accent-green);
+      border-radius: 24px;
+      gap: 18px;
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .finish-overlay.show {
+      display: flex;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .finish-stars {
+      font-size: 3.4rem;
+      line-height: 1;
+      letter-spacing: 6px;
+    }
+
+    .finish-title {
+      margin: 0;
+      font-size: clamp(1.6rem, 3.4vw, 2.15rem);
+      font-weight: 900;
+      color: #14532D;
+    }
+
+    .finish-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="game-shell">
+    <!-- 頂部極簡控制列 -->
+    <header class="top-bar">
+      <h1 class="game-title">⭕ 黑面琵鷺圈圈看</h1>
+
+      <div class="bar-cluster">
+        <button id="easyModeBtn" class="btn mode-btn active-easy" type="button">🌱 簡單題（2選1）</button>
+        <button id="hardModeBtn" class="btn mode-btn" type="button">🔥 困難題（3選1）</button>
+      </div>
+
+      <div class="bar-cluster">
+        <div class="progress-box">
+          <span id="questionCounter">第 1 / 5 題</span>
+          <div id="progressDots" class="progress-dots"></div>
+        </div>
+        <button id="clearBtn" class="btn" type="button">🧹 清除筆跡</button>
+        <button id="soundBtn" class="btn" type="button">🔊 聲音：開</button>
+      </div>
+    </header>
+
+    <!-- 遊戲舞台：真實鳥類生態照片網格 ＋ 全尺寸透明手繪畫布 -->
+    <section id="stageWrapper" class="stage-wrapper">
+      <div id="photoGrid" class="photo-grid grid-2"></div>
+      <canvas id="drawCanvas"></canvas>
+    </section>
+
+    <!-- 5 題完成慶祝畫面 -->
+    <section id="finishOverlay" class="finish-overlay">
+      <div class="finish-stars">⭐⭐⭐⭐⭐</div>
+      <h2 id="finishTitle" class="finish-title">太棒了！5 題全部完成！</h2>
+      <div class="finish-actions">
+        <button id="replayBtn" class="btn primary" type="button">🔄 再玩一次</button>
+        <button id="switchModeEndBtn" class="btn challenge" type="button">🔥 挑戰困難題</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* =========================================================================
+       1. 真實鳥類生態攝影圖源庫（6 張不同姿態黑面琵鷺 ＋ Commons API 動態真圖備援）
+       ========================================================================= */
+    function wikiFileUrl(filename) {
+      return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(filename)}?width=700`;
+    }
+
+    // 追蹤本回合已顯示過的圖片 URL，確保第 1～5 題每題黑面琵鷺照片完全不重複
+    const usedImageUrlsInRound = new Set();
+
+    // 動態向 Wikimedia Commons API 查詢真實 Platalea minor（黑面琵鷺）生態照片清單作為第二層備援
+    let dynamicSpoonbillUrlsPromise = null;
+    function getDynamicSpoonbillUrls() {
+      if (dynamicSpoonbillUrlsPromise) return dynamicSpoonbillUrlsPromise;
+      const endpoint =
+        "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
+        "&gsrsearch=Platalea+minor+filetype:bitmap&gsrnamespace=6&gsrlimit=20" +
+        "&prop=imageinfo&iiprop=url&iiurlwidth=700&format=json&origin=*";
+      dynamicSpoonbillUrlsPromise = fetch(endpoint)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !data.query || !data.query.pages) return [];
+          const urls = [];
+          Object.values(data.query.pages).forEach((page) => {
+            const info = page.imageinfo && page.imageinfo[0];
+            if (!info) return;
+            const title = (page.title || "").toLowerCase();
+            if (title.endsWith(".svg") || title.includes("map") || title.includes("range") || title.includes("icon")) {
+              return;
+            }
+            const src = info.thumburl || info.url;
+            if (src) urls.push(src);
+          });
+          return urls;
+        })
+        .catch(() => []);
+      return dynamicSpoonbillUrlsPromise;
+    }
+
+    // 動態查詢其他鳥類的真實 Commons 生態攝影備援
+    const dynamicSpeciesCache = {};
+    function getDynamicSpeciesUrls(scientificQuery) {
+      if (dynamicSpeciesCache[scientificQuery]) return dynamicSpeciesCache[scientificQuery];
+      const endpoint =
+        `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
+        `&gsrsearch=${encodeURIComponent(scientificQuery + " filetype:bitmap")}&gsrnamespace=6&gsrlimit=10` +
+        `&prop=imageinfo&iiprop=url&iiurlwidth=700&format=json&origin=*`;
+      dynamicSpeciesCache[scientificQuery] = fetch(endpoint)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data || !data.query || !data.query.pages) return [];
+          const urls = [];
+          Object.values(data.query.pages).forEach((page) => {
+            const info = page.imageinfo && page.imageinfo[0];
+            if (!info) return;
+            const title = (page.title || "").toLowerCase();
+            if (title.endsWith(".svg") || title.includes("map") || title.includes("range")) return;
+            const src = info.thumburl || info.url;
+            if (src) urls.push(src);
+          });
+          return urls;
+        })
+        .catch(() => []);
+      return dynamicSpeciesCache[scientificQuery];
+    }
+
+    // 目標：黑面琵鷺（Platalea minor）6 張不同姿態、角度與濕地情境的真實生態照片
+    const SPOONBILL_POOL = [
+      {
+        slotId: "bfs-1",
+        isTarget: true,
+        query: "Platalea minor",
+        files: [
+          "Platalea_minor.jpg",
+          "Black-faced_spoonbill_(Platalea_minor)_in_Tainan.jpg"
+        ]
+      },
+      {
+        slotId: "bfs-2",
+        isTarget: true,
+        query: "Platalea minor",
+        files: [
+          "Black-faced_Spoonbill_(Platalea_minor).jpg",
+          "Platalea_minor_2013.jpg"
+        ]
+      },
+      {
+        slotId: "bfs-3",
+        isTarget: true,
+        query: "Platalea minor",
+        files: [
+          "Platalea_minor_-_Mai_Po.jpg",
+          "Platalea_minor_at_Mai_Po.jpg"
+        ]
+      },
+      {
+        slotId: "bfs-4",
+        isTarget: true,
+        query: "Platalea minor",
+        files: [
+          "Platalea_minor_1.jpg",
+          "Black-faced_spoonbill_foraging.jpg"
+        ]
+      },
+      {
+        slotId: "bfs-5",
+        isTarget: true,
+        query: "Platalea minor",
+        files: [
+          "Platalea_minor_2.jpg",
+          "Platalea_minor_flying.jpg"
+        ]
+      },
+      {
+        slotId: "bfs-6",
+        isTarget: true,
+        query: "Platalea minor",
+        files: [
+          "Platalea_minor_in_Taiwan.jpg",
+          "Platalea_minor_portrait.jpg"
+        ]
+      }
+    ];
+
+    // 🌱 簡單題干擾鳥（外觀差異明顯：麻雀、企鵝、綠頭鴨、紅鶴、家燕）
+    const EASY_DISTRACTORS = [
+      {
+        id: "sparrow",
+        isTarget: false,
+        query: "Passer montanus",
+        files: [
+          "Pilfink_(Passer_montanus)_-_Ystad-2022.jpg",
+          "Passer_montanus_20070520.jpg",
+          "Passer_montanus_-_01.jpg"
+        ]
+      },
+      {
+        id: "penguin",
+        isTarget: false,
+        query: "Pygoscelis papua",
+        files: [
+          "Pygoscelis_papua_-Jougla_Point,_Wiencke_Island,_Antarctica-8.jpg",
+          "Aptenodytes_forsteri_-Snow_Hill_Island,_Antarctica_-adults_and_juvenile-8.jpg",
+          "Manchot_empereur_3_-_Adelie_Land.jpg"
+        ]
+      },
+      {
+        id: "mallard",
+        isTarget: false,
+        query: "Anas platyrhynchos",
+        files: [
+          "Anas_platyrhynchos_male_female_quadrat.jpg",
+          "Mallard_080531.jpg",
+          "Anas_platyrhynchos_qtl1.jpg"
+        ]
+      },
+      {
+        id: "flamingo",
+        isTarget: false,
+        query: "Phoenicopterus roseus",
+        files: [
+          "Phoenicopterus_roseus_1_(Martin_Mecnarowski).jpg",
+          "Greater_flamingo_(Phoenicopterus_roseus).jpg",
+          "Flamingo_Laguna_Colorada.jpg"
+        ]
+      },
+      {
+        id: "swallow",
+        isTarget: false,
+        query: "Hirundo rustica",
+        files: [
+          "Barn_Swallow_(Hirundo_rustica)_(14328496911).jpg",
+          "Hirundo_rustica_20090606.jpg",
+          "Landsvale.jpg"
+        ]
+      }
+    ];
+
+    // 🔥 困難題干擾鳥（白色／濕地水鳥：小白鷺、蒼鷺、大白鷺、疣鼻天鵝、紅嘴鷗）
+    const HARD_DISTRACTORS = [
+      {
+        id: "little_egret",
+        isTarget: false,
+        query: "Egretta garzetta",
+        files: [
+          "Little_egret_(Egretta_garzetta).jpg",
+          "Little_Egret_(Egretta_garzetta)_Palawan2025.jpg",
+          "Little_Egret_(Egretta_garzetta)-_Adult_with_Immature_at_Kolkata_I_IMG_7985.jpg"
+        ]
+      },
+      {
+        id: "heron",
+        isTarget: false,
+        query: "Ardea cinerea",
+        files: [
+          "Ardea_cinerea_(Grey_heron)_with_water_reflection_in_the_park_of_Kinkaku-ji_Kyoto_Japan.jpg",
+          "Ardea_cinerea.jpg",
+          "Grey_Heron_Ardea_cinerea.jpg"
+        ]
+      },
+      {
+        id: "great_egret",
+        isTarget: false,
+        query: "Ardea alba",
+        files: [
+          "Ardea_alba_2012.jpg",
+          "Great_Egret_(Ardea_alba)_(1).jpg",
+          "Casmerodius_albus_01.jpg"
+        ]
+      },
+      {
+        id: "swan",
+        isTarget: false,
+        query: "Cygnus olor",
+        files: [
+          "Cygnus_olor_2_(Marek_Szczepanek).jpg",
+          "Mute_swan_Vrhnika.jpg",
+          "Cygnus_olor_LC0119.jpg"
+        ]
+      },
+      {
+        id: "gull",
+        isTarget: false,
+        query: "Chroicocephalus ridibundus",
+        files: [
+          "Chroicocephalus_ridibundus_summer_plumage.jpg",
+          "Larus_argentatus01.jpg",
+          "Herring_Gull_in_flight.jpg"
+        ]
+      }
+    ];
+
+    /* =========================================================================
+       2. 音效與繁體中文語音回饋（可一鍵開關）
+       ========================================================================= */
+    let soundOn = true;
+    let audioCtx = null;
+
+    function playCheerfulChime() {
+      if (!soundOn) return;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const notes = [587.33, 739.99, 880.0];
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const start = audioCtx.currentTime + idx * 0.1;
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.22, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.36);
+      });
+    }
+
+    function playGentleLowTone() {
+      if (!soundOn) return;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const start = audioCtx.currentTime;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(240, start);
+      osc.frequency.exponentialRampToValueAtTime(190, start + 0.22);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    }
+
+    function speakText(text) {
+      if (!soundOn || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "zh-TW";
+      utter.rate = 0.98;
+      window.speechSynthesis.speak(utter);
+    }
+
+    /* =========================================================================
+       3. 遊戲狀態管理（每回合 5 題、每題保證不重複的黑面琵鷺真實照片）
+       ========================================================================= */
+    const TOTAL_QUESTIONS = 5;
+    let difficulty = "easy"; // "easy" | "hard"
+    let questionIndex = 0;   // 0 ~ 4
+    let isLocked = false;
+    let currentCards = [];
+    let roundQueue = [];
+
+    const easyModeBtn = document.getElementById("easyModeBtn");
+    const hardModeBtn = document.getElementById("hardModeBtn");
+    const questionCounter = document.getElementById("questionCounter");
+    const progressDots = document.getElementById("progressDots");
+    const stageWrapper = document.getElementById("stageWrapper");
+    const photoGrid = document.getElementById("photoGrid");
+    const finishOverlay = document.getElementById("finishOverlay");
+    const finishTitle = document.getElementById("finishTitle");
+    const switchModeEndBtn = document.getElementById("switchModeEndBtn");
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function buildPhotoImg(photoSpec, cardEl) {
+      const img = document.createElement("img");
+      img.setAttribute("referrerpolicy", "no-referrer");
+      img.setAttribute("loading", "eager");
+      img.alt = "";
+
+      let localIdx = 0;
+      let dynamicPool = null;
+      let dynamicIdx = 0;
+
+      function tryNextCandidate() {
+        // 1. 先從該題指定的候選檔名清單找一張尚未在本回合使用過的圖片
+        while (localIdx < photoSpec.files.length) {
+          const candidateUrl = wikiFileUrl(photoSpec.files[localIdx++]);
+          if (!usedImageUrlsInRound.has(candidateUrl)) {
+            img.src = candidateUrl;
+            return;
+          }
+        }
+
+        // 2. 若指定檔名失敗或已使用過，改從 Wikimedia Commons API 動態真實生態照片池抽取不重複圖片
+        const loader = photoSpec.isTarget
+          ? getDynamicSpoonbillUrls()
+          : getDynamicSpeciesUrls(photoSpec.query);
+
+        loader.then((urls) => {
+          dynamicPool = urls || [];
+          while (dynamicIdx < dynamicPool.length) {
+            const candidateUrl = dynamicPool[dynamicIdx++];
+            if (!usedImageUrlsInRound.has(candidateUrl)) {
+              img.src = candidateUrl;
+              return;
+            }
+          }
+          // 萬一所有備援皆已用過，退回清單第一張確保有圖顯示
+          if (dynamicPool.length > 0) {
+            img.onerror = null;
+            img.src = dynamicPool[0];
+          }
+        });
+      }
+
+      img.addEventListener("load", () => {
+        if (img.src) {
+          usedImageUrlsInRound.add(img.src);
+        }
+        cardEl.classList.add("loaded");
+      });
+
+      img.addEventListener("error", () => {
+        tryNextCandidate();
+      });
+
+      tryNextCandidate();
+      return img;
+    }
+
+    function updateProgressUI() {
+      const displayNum = Math.min(questionIndex + 1, TOTAL_QUESTIONS);
+      questionCounter.textContent = `第 ${displayNum} / ${TOTAL_QUESTIONS} 題`;
+      progressDots.innerHTML = "";
+      for (let i = 0; i < TOTAL_QUESTIONS; i++) {
+        const dot = document.createElement("span");
+        dot.className = "dot";
+        if (i < questionIndex) {
+          dot.classList.add("done");
+        } else if (i === questionIndex) {
+          dot.classList.add("current");
+        }
+        progressDots.appendChild(dot);
+      }
+    }
+
+    function buildRoundQueue(mode) {
+      // 從 6 張不同黑面琵鷺照片池中隨機抽出 5 張不重複的照片分配給第 1～5 題
+      const spoonbills = shuffle(SPOONBILL_POOL).slice(0, TOTAL_QUESTIONS);
+
+      if (mode === "easy") {
+        // 5 題各自搭配不同簡單干擾鳥並隨機排序
+        const distractors = shuffle(EASY_DISTRACTORS).slice(0, TOTAL_QUESTIONS);
+        return spoonbills.map((sp, i) => shuffle([sp, distractors[i]]));
+      } else {
+        // 5 題各自搭配 2 種白色／濕地水鳥干擾項並隨機排序
+        const pairs = [
+          ["little_egret", "heron"],
+          ["great_egret", "swan"],
+          ["heron", "gull"],
+          ["little_egret", "swan"],
+          ["great_egret", "gull"]
+        ];
+        const shuffledPairs = shuffle(pairs);
+        return spoonbills.map((sp, i) => {
+          const [id1, id2] = shuffledPairs[i];
+          const d1 = HARD_DISTRACTORS.find(d => d.id === id1);
+          const d2 = HARD_DISTRACTORS.find(d => d.id === id2);
+          return shuffle([sp, d1, d2]);
+        });
+      }
+    }
+
+    function renderQuestion() {
+      isLocked = false;
+      finishOverlay.classList.remove("show");
+      stageWrapper.style.display = "block";
+      updateProgressUI();
+
+      const specs = roundQueue[questionIndex];
+      photoGrid.className = `photo-grid ${difficulty === "easy" ? "grid-2" : "grid-3"}`;
+      photoGrid.innerHTML = "";
+
+      currentCards = specs.map((spec, i) => ({
+        id: i,
+        isTarget: spec.isTarget,
+        spec
+      }));
+
+      currentCards.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "photo-card";
+        card.dataset.id = String(item.id);
+        card.appendChild(buildPhotoImg(item.spec, card));
+        photoGrid.appendChild(card);
+      });
+
+      clearCanvas();
+      requestAnimationFrame(resizeCanvas);
+    }
+
+    function startRound(newDifficulty) {
+      if (newDifficulty) {
+        difficulty = newDifficulty;
+      }
+      easyModeBtn.className = "btn mode-btn" + (difficulty === "easy" ? " active-easy" : "");
+      hardModeBtn.className = "btn mode-btn" + (difficulty === "hard" ? " active-hard" : "");
+      usedImageUrlsInRound.clear();
+      questionIndex = 0;
+      roundQueue = buildRoundQueue(difficulty);
+      renderQuestion();
+    }
+
+    function showFinishScreen() {
+      stageWrapper.style.display = "none";
+      finishOverlay.classList.add("show");
+      finishTitle.textContent = difficulty === "easy"
+        ? "太棒了！簡單題 5 題全部完成！"
+        : "太厲害了！困難題 5 題全部完成！";
+      switchModeEndBtn.textContent = difficulty === "easy"
+        ? "🔥 挑戰困難題"
+        : "🌱 切換簡單題";
+      speakText("太棒了！5 題全部完成！");
+    }
+
+    function handleCardChoice(cardId) {
+      if (isLocked) return;
+      const item = currentCards.find(c => c.id === cardId);
+      if (!item) return;
+
+      const cardEl = photoGrid.querySelector(`.photo-card[data-id="${cardId}"]`);
+      if (!cardEl) return;
+
+      if (item.isTarget) {
+        isLocked = true;
+        cardEl.classList.add("correct");
+
+        const stamp = document.createElement("div");
+        stamp.className = "correct-stamp";
+        stamp.innerHTML = `
+          <svg class="stamp-circle" viewBox="0 0 200 200" preserveAspectRatio="none">
+            <path d="M 100,12 C 158,10 190,48 188,102 C 186,158 148,190 98,188 C 44,186 12,148 14,96 C 16,44 54,14 106,14" />
+          </svg>
+          <div class="stamp-check">✓</div>
+        `;
+        cardEl.appendChild(stamp);
+
+        playCheerfulChime();
+        speakText("答對了！這就是黑面琵鷺！");
+
+        setTimeout(() => {
+          questionIndex++;
+          if (questionIndex >= TOTAL_QUESTIONS) {
+            updateProgressUI();
+            showFinishScreen();
+          } else {
+            renderQuestion();
+          }
+        }, 1400);
+      } else {
+        // 答錯溫和搖晃提示＋柔和低音與溫和語音引導
+        cardEl.classList.remove("wrong-shake");
+        void cardEl.offsetWidth;
+        cardEl.classList.add("wrong-shake");
+        playGentleLowTone();
+        speakText("再找找看喔，黑面琵鷺有黑黑的臉和長長的扁嘴巴！");
+      }
+    }
+
+    /* =========================================================================
+       4. 手繪畫圈 ＋ 觸碰／點擊雙判定機制（Pointer Events）
+       ========================================================================= */
+    const canvas = document.getElementById("drawCanvas");
+    const ctx = canvas.getContext("2d");
+    let drawing = false;
+    let strokePoints = [];
+
+    function resizeCanvas() {
+      const rect = stageWrapper.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function clearCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    function getPointerPos(e) {
+      const rect = stageWrapper.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        clientX: e.clientX,
+        clientY: e.clientY
+      };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (isLocked) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      drawing = true;
+      strokePoints = [];
+      canvas.setPointerCapture(e.pointerId);
+
+      const pt = getPointerPos(e);
+      strokePoints.push(pt);
+      clearCanvas();
+
+      // 鮮明藍色畫筆軌跡 (#0284C7)
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = "#0284C7";
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drawing) return;
+      const pt = getPointerPos(e);
+      strokePoints.push(pt);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
+    });
+
+    function finishStroke(e) {
+      if (!drawing) return;
+      drawing = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (strokePoints.length === 0 || isLocked) return;
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const p of strokePoints) {
+        if (p.clientX < minX) minX = p.clientX;
+        if (p.clientX > maxX) maxX = p.clientX;
+        if (p.clientY < minY) minY = p.clientY;
+        if (p.clientY > maxY) maxY = p.clientY;
+      }
+
+      const spanX = maxX - minX;
+      const spanY = maxY - minY;
+      const isTap = spanX < 26 && spanY < 26;
+      const cardEls = Array.from(photoGrid.querySelectorAll(".photo-card"));
+      let matchedId = null;
+
+      if (isTap) {
+        // 1) 直接點擊／觸碰卡片
+        const p0 = strokePoints[0];
+        for (const el of cardEls) {
+          const r = el.getBoundingClientRect();
+          if (p0.clientX >= r.left && p0.clientX <= r.right && p0.clientY >= r.top && p0.clientY <= r.bottom) {
+            matchedId = Number(el.dataset.id);
+            break;
+          }
+        }
+      } else {
+        // 2) 手繪畫圈／弧線包覆或橫越卡片
+        const strokeCenterX = (minX + maxX) / 2;
+        const strokeCenterY = (minY + maxY) / 2;
+        let bestDist = Infinity;
+
+        for (const el of cardEls) {
+          const r = el.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+
+          const enclosesCenter =
+            cx >= minX - 24 && cx <= maxX + 24 &&
+            cy >= minY - 24 && cy <= maxY + 24;
+
+          const centerInside =
+            strokeCenterX >= r.left && strokeCenterX <= r.right &&
+            strokeCenterY >= r.top && strokeCenterY <= r.bottom;
+
+          if (enclosesCenter || centerInside) {
+            const dist = Math.hypot(cx - strokeCenterX, cy - strokeCenterY);
+            if (dist < bestDist) {
+              bestDist = dist;
+              matchedId = Number(el.dataset.id);
+            }
+          }
+        }
+      }
+
+      setTimeout(clearCanvas, 180);
+      if (matchedId !== null) {
+        handleCardChoice(matchedId);
+      }
+    }
+
+    canvas.addEventListener("pointerup", finishStroke);
+    canvas.addEventListener("pointercancel", finishStroke);
+
+    /* =========================================================================
+       5. 控制按鈕與啟動
+       ========================================================================= */
+    easyModeBtn.addEventListener("click", () => startRound("easy"));
+    hardModeBtn.addEventListener("click", () => startRound("hard"));
+    document.getElementById("clearBtn").addEventListener("click", clearCanvas);
+
+    const soundBtn = document.getElementById("soundBtn");
+    soundBtn.addEventListener("click", () => {
+      soundOn = !soundOn;
+      if (!soundOn && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      soundBtn.textContent = soundOn ? "🔊 聲音：開" : "🔇 聲音：關";
+    });
+
+    document.getElementById("replayBtn").addEventListener("click", () => startRound(difficulty));
+    switchModeEndBtn.addEventListener("click", () => {
+      startRound(difficulty === "easy" ? "hard" : "easy");
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      startRound("easy");
+    });
+  </script>
+</body>
+</html>
